@@ -926,6 +926,11 @@ export async function seedDatabase(targetProducts = 10500) {
     400
   );
 
+  if (!process.env.DATABASE_URL || process.env.DATABASE_URL.startsWith("file:")) {
+    await client.execute("PRAGMA wal_checkpoint(TRUNCATE);");
+    await client.execute("PRAGMA journal_mode = DELETE;");
+  }
+
   const elapsed = ((Date.now() - startTime) / 1000).toFixed(2);
   console.log(`Seeded ${productRows.length} products across ${categoryRecords.length} categories and ${totalSubcategories} subcategories in ${elapsed}s.`);
   return { existingCount, created: productRows.length };

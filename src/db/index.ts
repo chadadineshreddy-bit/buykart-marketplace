@@ -1,15 +1,51 @@
 import fs from "fs";
+import os from "os";
 import path from "path";
 import { createClient } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import * as schema from "./schema";
 
-const dataDir = path.resolve(process.cwd(), "data");
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true });
+function isWritableDir(dirPath: string): boolean {
+  try {
+    fs.accessSync(dirPath, fs.constants.W_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
-const dbUrl = process.env.DATABASE_URL || `file:${path.join(dataDir, "vexora.db").replace(/\\/g, "/")}`;
+function resolveDbUrl(): string {
+  if (process.env.DATABASE_URL) {
+    return process.env.DATABASE_URL;
+  }
+
+  const dataDir = path.resolve(process.cwd(), "data");
+  const bundledDb = path.join(dataDir, "vexora.db");
+
+  if (!fs.existsSync(dataDir) && isWritableDir(path.dirname(dataDir))) {
+    fs.mkdirSync(dataDir, { recursive: true });
+  }
+
+  if (fs.existsSync(dataDir) && isWritableDir(dataDir)) {
+    return `file:${bundledDb.replace(/\\/g, "/")}`;
+  }
+
+  // Serverless environments (e.g. Vercel Functions) mount /var/task read-only,
+  // so copy the bundled catalog database to writable temp storage once per cold start.
+  const tmpDb = path.join(os.tmpdir(), "vexora.db");
+  if (!fs.existsSync(tmpDb) && fs.existsSync(bundledDb)) {
+    const tmpStaging = `${tmpDb}.${process.pid}.tmp`;
+    fs.copyFileSync(bundledDb, tmpStaging);
+    if (!fs.existsSync(tmpDb)) {
+      fs.renameSync(tmpStaging, tmpDb);
+    } else {
+      fs.rmSync(tmpStaging, { force: true });
+    }
+  }
+  return `file:${tmpDb.replace(/\\/g, "/")}`;
+}
+
+const dbUrl = resolveDbUrl();
 
 const globalForDb = globalThis as unknown as {
   libsqlClient?: ReturnType<typeof createClient>;

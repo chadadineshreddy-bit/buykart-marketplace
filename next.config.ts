@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "**" },
     ],
   },
+  outputFileTracingIncludes: {
+    "/*": ["./data/vexora.db"],
+  },
   poweredByHeader: false,
 };
 
